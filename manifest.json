@@ -56,7 +56,7 @@
         "tv",
         "anime"
       ],
-      "filename": "src/providers/hhpanda.js",
+      "filename": "providers/hhpanda.js",
       "enabled": true,
       "formats": [
         "mp4",
