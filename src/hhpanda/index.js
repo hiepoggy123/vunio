@@ -18,31 +18,38 @@ export async function getStreams(tmdbId, mediaType, season, episode) {
 
         if (!title) return [];
 
-        // 2. Search HHPanda
-        const searchUrl = `${BASE_URL}/api/film/search?q=${encodeURIComponent(title)}&limit=20`;
-        const searchResp = await (await fetch(searchUrl, { headers: { ...HEADERS, "X-Requested-With": undefined } })).json();
+        // 2. Search HHPanda using the HTML search page
+        const searchUrl = `${BASE_URL}/?s=${encodeURIComponent(title)}`;
+        console.log("[HHPanda] Searching:", searchUrl);
+        const searchHtml = await (await fetch(searchUrl, { headers: HEADERS })).text();
+        const searchDoc = cheerio.load(searchHtml);
         
-        let itemSlug = null;
-        if (searchResp && searchResp.length > 0) {
-            const matched = searchResp.find(x => x.year === releaseYear) || searchResp[0];
-            itemSlug = matched.slug;
+        let detailUrl = null;
+        // Match CloudStream's selector: article, .item, .post, .film_list-wrap > div, .search-results > div
+        const firstLink = searchDoc("article a[href^='https://hhpanda.st/'], .item a[href^='https://hhpanda.st/'], .halim-box a[href^='https://hhpanda.st/']").first();
+        if (firstLink.length > 0) {
+            const href = firstLink.attr("href");
+            console.log("[HHPanda] Found link:", href);
+            if (href && href !== "https://hhpanda.st/") {
+                detailUrl = href;
+            }
         }
         
-        if (!itemSlug) return [];
+        if (!detailUrl) return [];
 
         // 3. Load anime page and find post_id
-        const detailUrl = `${BASE_URL}/phim/${itemSlug}`;
         const detailPage = await (await fetch(detailUrl, { headers: { ...HEADERS, "X-Requested-With": undefined } })).text();
         const $ = cheerio.load(detailPage);
         
         let postId = "";
-        const idMatch = detailPage.match(/id="halim-player-wrapper"\s+data-post_id="(\d+)"/);
+        const idMatch = detailPage.match(/var\s+DoPostInfo\s*=\s*\{[^}]*id:\s*(\d+)/);
         if (idMatch && idMatch[1]) {
             postId = idMatch[1];
         } else {
-            postId = $("input[name='halim-post-id']").val();
+            postId = $("[data-post-id]").first().attr("data-post-id");
         }
 
+        console.log("[HHPanda] PostId:", postId);
         if (!postId) return [];
 
         // 4. Handle Episodes
@@ -56,6 +63,7 @@ export async function getStreams(tmdbId, mediaType, season, episode) {
                 chapterSt = epLink;
             }
         }
+        console.log("[HHPanda] ChapterSt:", chapterSt);
 
         const streams = [];
         const servers = ["vip4k", "vip4kv2", "tiktik", "pro"];

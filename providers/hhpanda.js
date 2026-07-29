@@ -1,6 +1,6 @@
 /**
  * hhpanda - Built from src/hhpanda/
- * Generated: 2026-07-29T15:52:21.617Z
+ * Generated: 2026-07-29T16:00:54.872Z
  */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -90,25 +90,31 @@ function getStreams(tmdbId, mediaType, season, episode) {
       const releaseYear = (mediaInfo.release_date || mediaInfo.first_air_date || "").substring(0, 4);
       if (!title)
         return [];
-      const searchUrl = `${BASE_URL}/api/film/search?q=${encodeURIComponent(title)}&limit=20`;
-      const searchResp = yield (yield fetch(searchUrl, { headers: __spreadProps(__spreadValues({}, HEADERS), { "X-Requested-With": void 0 }) })).json();
-      let itemSlug = null;
-      if (searchResp && searchResp.length > 0) {
-        const matched = searchResp.find((x) => x.year === releaseYear) || searchResp[0];
-        itemSlug = matched.slug;
+      const searchUrl = `${BASE_URL}/?s=${encodeURIComponent(title)}`;
+      console.log("[HHPanda] Searching:", searchUrl);
+      const searchHtml = yield (yield fetch(searchUrl, { headers: HEADERS })).text();
+      const searchDoc = import_cheerio_without_node_native.default.load(searchHtml);
+      let detailUrl = null;
+      const firstLink = searchDoc("article a[href^='https://hhpanda.st/'], .item a[href^='https://hhpanda.st/'], .halim-box a[href^='https://hhpanda.st/']").first();
+      if (firstLink.length > 0) {
+        const href = firstLink.attr("href");
+        console.log("[HHPanda] Found link:", href);
+        if (href && href !== "https://hhpanda.st/") {
+          detailUrl = href;
+        }
       }
-      if (!itemSlug)
+      if (!detailUrl)
         return [];
-      const detailUrl = `${BASE_URL}/phim/${itemSlug}`;
       const detailPage = yield (yield fetch(detailUrl, { headers: __spreadProps(__spreadValues({}, HEADERS), { "X-Requested-With": void 0 }) })).text();
       const $ = import_cheerio_without_node_native.default.load(detailPage);
       let postId = "";
-      const idMatch = detailPage.match(/id="halim-player-wrapper"\s+data-post_id="(\d+)"/);
+      const idMatch = detailPage.match(/var\s+DoPostInfo\s*=\s*\{[^}]*id:\s*(\d+)/);
       if (idMatch && idMatch[1]) {
         postId = idMatch[1];
       } else {
-        postId = $("input[name='halim-post-id']").val();
+        postId = $("[data-post-id]").first().attr("data-post-id");
       }
+      console.log("[HHPanda] PostId:", postId);
       if (!postId)
         return [];
       let chapterSt = "Full";
@@ -120,6 +126,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
           chapterSt = epLink;
         }
       }
+      console.log("[HHPanda] ChapterSt:", chapterSt);
       const streams = [];
       const servers = ["vip4k", "vip4kv2", "tiktik", "pro"];
       for (const sv of servers) {
